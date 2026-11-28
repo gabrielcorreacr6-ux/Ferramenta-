@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Ônibus Studio</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d131b">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ônibus Studio">
 <style>
 /* VOICE: oficina de simulador mobile, direta
    IDEA: garagem de criação — ônibus na pista, bancada de ferramentas embaixo
@@ -175,6 +182,8 @@ input[type=text],input[type=number],select{width:100%;height:44px;font-size:16px
       <button class="btn" id="abrirB">Abrir projeto</button>
       <input id="abrirP" type="file" accept=".json,application/json" style="display:none">
       <button class="btn full" id="novoP">Novo projeto</button>
+      <button class="go full" id="instalar" style="display:none">Instalar app no celular</button>
+      <p class="note full" id="instNote"></p>
       <p class="note full">O projeto (.json) guarda forma, perfil, aberturas, peças desenhadas e pintura à mão. Use para continuar depois ou em outro aparelho.</p>
     </div>
   </div>
@@ -1636,6 +1645,16 @@ $('novoP').addEventListener('click', () => {
   CTRL_IDS.forEach(id => $(id).value = defs[id]);
   lastJSON = stateJSON(); selPid = null; build(); updUndo();
 });
+
+// ===================================================== instalar como app (PWA)
+let installEvt = null;
+if ('serviceWorker' in navigator && window.self === window.top && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('instalar').style.display = ''; });
+window.addEventListener('appinstalled', () => { installEvt = null; $('instalar').style.display = 'none'; $('instNote').textContent = 'App instalado. Procure o ícone Ônibus Studio na tela inicial.'; });
+$('instalar').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('instalar').style.display = 'none'; });
+if (/iphone|ipad/i.test(navigator.userAgent) && !navigator.standalone) $('instNote').textContent = 'No iPhone: toque em Compartilhar e depois em "Adicionar à Tela de Início".';
 
 // ===================================================== interface geral
 document.querySelectorAll('.tabs [data-t]').forEach(b => b.addEventListener('click', () => {
