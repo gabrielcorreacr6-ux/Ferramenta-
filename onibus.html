@@ -115,7 +115,8 @@ input[type=text],input[type=number],select{width:100%;height:44px;font-size:16px
       <button class="btn full" data-ed="aberturas">Janelas, porta e bagageiros</button>
       <button class="btn" id="zeraPerfil">Zerar perfil</button>
       <button class="btn" id="autoAb">Aberturas automáticas</button>
-      <div class="full"><label for="porta">Abrir porta <span id="portav"></span></label><input id="porta" type="range" min="0" max="100" value="0"></div>
+      <div class="full plist" id="dlist"></div>
+      <div class="full"><label for="porta">Abrir todas as portas <span id="portav"></span></label><input id="porta" type="range" min="0" max="100" value="0"></div>
       <div class="full"><label for="bag">Abrir bagageiros <span id="bagv"></span></label><input id="bag" type="range" min="0" max="100" value="0"></div>
     </div>
 
@@ -194,7 +195,12 @@ input[type=text],input[type=number],select{width:100%;height:44px;font-size:16px
   <div class="obar">
     <select id="edMode"><option value="perfil">Perfil lateral</option><option value="secao">Seção (largura)</option><option value="aberturas">Aberturas</option></select>
     <button class="btn" id="edAdd">+ Janela</button>
+    <button class="btn" id="edAddDoor">+ Porta</button>
     <button class="btn" id="edDel">Apagar</button>
+    <span id="edDoorBox" style="display:none;gap:6px;flex:1 1 100%">
+      <select id="edDoorSide" aria-label="Lado da porta"><option value="D">Lado direito</option><option value="E">Lado esquerdo</option><option value="A">Os dois lados</option></select>
+      <select id="edDoorType" aria-label="Tipo da porta"><option value="fora">Abre para fora</option><option value="desliza">Deslizante</option><option value="sanfona">Sanfona</option></select>
+    </span>
     <button class="btn" id="edReset">Zerar</button>
     <button class="go" id="edOk" style="height:40px;padding:0 16px">Concluir</button>
   </div>
@@ -297,7 +303,7 @@ scene.add(sun);
 // ===================================================== estado do projeto
 const zeroProf = () => ({front: [0, 0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0], roof: [0, 0, 0, 0, 0], sect: [0, 0, 0, 0, 0]});
 const proj = {prof: zeroProf(), open: null, parts: [], paint: {}};
-const ui = {door: 0, bay: 0, spin: false, expl: false};
+const ui = {door: 0, bay: 0, spin: false, expl: false, doors: {}};
 const QUAL = {leve: {x: 8, y: 32, z: 14}, media: {x: 13, y: 50, z: 20}, alta: {x: 19, y: 72, z: 28}};
 
 function autoOpen(dd, hx, H, fa, ar, axles) {
@@ -308,7 +314,7 @@ function autoOpen(dd, hx, H, fa, ar, axles) {
   const windows = dd
     ? [{x1: -hx + 0.32, y1: 2.72, x2: hx + 0.3, y2: H - 0.36, r: 0.14}, {x1: -1.6, y1: 1.6, x2: hx - 0.6, y2: 2.42, r: 0.1}]
     : [{x1: -hx + 0.32, y1: 1.95, x2: hx + 0.3, y2: H - 0.36, r: 0.16}];
-  return {windows, door: {x1: fa + ar + 0.12, x2: hx - 1.0, y1: 0.6, y2: dd ? 2.42 : 2.95}, bays};
+  return {windows, doors: [{id: 'p1', side: 'D', type: 'fora', x1: fa + ar + 0.12, x2: hx - 1.0, y1: 0.6, y2: dd ? 2.42 : 2.95}], bays};
 }
 
 function params(R) {
@@ -323,8 +329,15 @@ function params(R) {
     c0: $('c0').value, c1: $('c1').value, c2: $('c2').value, emp: $('emp').value.toUpperCase(), dest: $('dest').value.toUpperCase(), prof: proj.prof};
   const o = proj.open || autoOpen(dd, hx, H, fa, ar, axles);
   p.open = o;
-  p.door = Object.assign({side: -1}, o.door);
-  p.door.x2 = Math.min(p.door.x2, hx - rxF - 0.06);
+  if (o.door && !o.doors) { o.doors = [Object.assign({id: 'p1', side: 'D', type: 'fora'}, o.door)]; delete o.door; }
+  p.doors = [];
+  const cnt = {E: 0, D: 0};
+  for (const d of o.doors) for (const sd of d.side === 'A' ? ['E', 'D'] : [d.side]) {
+    cnt[sd]++;
+    const e = Object.assign({}, d, {side: sd === 'E' ? 1 : -1, key: d.id + '_' + sd, name: `Porta_${sd}${cnt[sd]}`});
+    e.x2 = Math.min(e.x2, hx - rxF - 0.06);
+    p.doors.push(e);
+  }
   p.bays = [];
   for (const side of [1, -1]) o.bays.forEach((b, i) => p.bays.push(Object.assign({side, i}, b)));
   return p;
@@ -439,9 +452,9 @@ function paintSide(p, side, pass, ctx, w, h) {
     for (const wdw of p.open.windows) b.fill('glass', () => b.rr(wdw.x1, wdw.y1, wdw.x2, wdw.y2, wdw.r || 0.1));
     const lowTop = dd ? 2.8 : 2.0;
     b.fill('glass', () => { b.M(hx + 0.2, 1.55); b.L(hx - 0.7, 1.55); b.Q(hx - 1.0, 1.6, hx - 1.12, Math.min(2.0, lowTop)); b.L(hx - 1.3, lowTop); b.L(hx + 0.2, lowTop); });
-    if (side < 0) {
-      const d = p.door;
+    for (const d of p.doors) if (d.side === side) {
       b.fill('glass', () => b.rr(d.x1 + 0.08, Math.min(1.0, d.y2 - 0.3), d.x2 - 0.08, d.y2 - 0.05, 0.08));
+      if (d.type === 'sanfona') b.stroke('gap', 0.018, () => { const xm = (d.x1 + d.x2) / 2; b.M(xm, d.y1); b.L(xm, d.y2); });
       b.stroke('gap', 0.025, () => b.rr(d.x1, d.y1, d.x2, d.y2, 0.06));
     }
     for (const bay of p.bays) if (bay.side === side) {
@@ -610,7 +623,7 @@ function buildBody(p, mats) {
   const g = new THREE.BoxGeometry(2 * p.hx, 2 * p.hy, 2 * p.hz, Math.round(p.L * q.x), q.y, q.z);
   const pos = g.attributes.position, o = new Float32Array(pos.array);
   for (let i = 0; i < pos.count; i++) { const r = deform(p, o[i * 3], o[i * 3 + 1] + p.cy, o[i * 3 + 2]); pos.setXYZ(i, r[0], r[1], r[2]); }
-  const holes = [p.door, ...p.bays], idx = g.index.array, ni = [], groups = [];
+  const holes = [...p.doors, ...p.bays], idx = g.index.array, ni = [], groups = [];
   for (const gr of g.groups) {
     const st = ni.length;
     for (let t = gr.start; t < gr.start + gr.count; t += 3) {
@@ -670,6 +683,57 @@ function hinged(p, h, mat, mi, name, axis) {
   grp.userData = {axis, side: h.side, builtin: name};
   return grp;
 }
+// ---- portas: abre para fora, deslizante ou sanfona
+function doorPanel(p, side, x1, x2, y1, y2, mat, mi, name, pivot) {
+  const outer = patchGeo(p, side, x1, x2, y1, y2, 0.006), inner = patchGeo(p, side, x1, x2, y1, y2, -0.03);
+  outer.translate(-pivot[0], -pivot[1], -pivot[2]); inner.translate(-pivot[0], -pivot[1], -pivot[2]);
+  const g = new THREE.Group(); g.name = name; g.position.set(...pivot);
+  const m1 = new THREE.Mesh(outer, mat); m1.name = name + '_Externo'; m1.castShadow = true; m1.userData.mi = mi; m1.userData.body = true;
+  const m2 = new THREE.Mesh(inner, darkMat); m2.name = name + '_Interno';
+  g.add(m1, m2);
+  return g;
+}
+function buildDoor(p, d, mat, mi) {
+  const s = d.side, ym = (d.y1 + d.y2) / 2, zz = s * p.hz;
+  const root = new THREE.Group(); root.name = d.name;
+  root.userData = {builtin: d.name, door: true, key: d.key, type: d.type, side: s, w: d.x2 - d.x1, leaves: []};
+  if (d.type === 'sanfona') {
+    const xm = (d.x1 + d.x2) / 2, q1 = (d.x1 + xm) / 2, q2 = (xm + d.x2) / 2;
+    const A1 = doorPanel(p, s, d.x1, q1, d.y1, d.y2, mat, mi, d.name + '_Folha1', deform(p, d.x1, ym, zz));
+    const B1 = doorPanel(p, s, q1, xm, d.y1, d.y2, mat, mi, d.name + '_Folha2', deform(p, q1, ym, zz));
+    const A2 = doorPanel(p, s, q2, d.x2, d.y1, d.y2, mat, mi, d.name + '_Folha4', deform(p, d.x2, ym, zz));
+    const B2 = doorPanel(p, s, xm, q2, d.y1, d.y2, mat, mi, d.name + '_Folha3', deform(p, q2, ym, zz));
+    B1.position.sub(A1.position); A1.add(B1);
+    B2.position.sub(A2.position); A2.add(B2);
+    root.add(A1, A2);
+    root.userData.leaves = [{g: A1, k: -s}, {g: B1, k: 2 * s}, {g: A2, k: s}, {g: B2, k: -2 * s}];
+  } else {
+    const L = doorPanel(p, s, d.x1, d.x2, d.y1, d.y2, mat, mi, d.name + '_Folha', deform(p, d.x2, ym, zz));
+    root.add(L);
+    root.userData.leaves = [{g: L, k: s}];
+    root.userData.base = L.position.clone();
+  }
+  return root;
+}
+function setDoor(g, t) {
+  const u = g.userData;
+  if (u.type === 'desliza') {
+    const L = u.leaves[0].g;
+    L.position.copy(u.base);
+    L.position.z += u.side * Math.min(1, t * 4) * 0.09;
+    L.position.x -= clamp((t - 0.25) / 0.75, 0, 1) * (u.w + 0.05);
+  } else if (u.type === 'sanfona') u.leaves.forEach(l => { l.g.rotation.y = l.k * 1.35 * t; });
+  else u.leaves[0].g.rotation.y = u.leaves[0].k * 1.75 * t;
+}
+function renderDoorList() {
+  const el = $('dlist'); if (!el || !P) return;
+  const TL = {fora: 'abre para fora', desliza: 'deslizante', sanfona: 'sanfona'};
+  el.innerHTML = P.doors.map(d => {
+    const open = (ui.doors[d.key] != null ? ui.doors[d.key] : ui.door) > 0;
+    return `<div class="pitem"><span>${esc(d.name)} · ${TL[d.type] || ''}</span><button data-door="${esc(d.key)}">${open ? 'Fechar' : 'Abrir'}</button></div>`;
+  }).join('');
+}
+
 function roundBox(w, h, d, r, seg = 4) {
   const g = new THREE.BoxGeometry(w, h, d, seg * 2, seg, seg * 2), P = g.attributes.position;
   const hx = w / 2, hy = h / 2, hz = d / 2;
@@ -834,8 +898,10 @@ function build() {
   inner.name = 'Interior'; inner.position.set(-0.25, P.yb + 0.1 + (P.H - P.yb - 0.6) / 2, 0);
   bus.add(inner); mats.push(inner.material);
 
-  const door = hinged(P, P.door, mats[5], 5, 'Porta_Passageiro', 'y');
-  bus.add(door); parts.doors.push(door);
+  for (const d of P.doors) {
+    const g = buildDoor(P, d, d.side > 0 ? mats[4] : mats[5], d.side > 0 ? 4 : 5);
+    bus.add(g); parts.doors.push(g);
+  }
   for (const b of P.bays) {
     const g = hinged(P, b, b.side > 0 ? mats[4] : mats[5], b.side > 0 ? 4 : 5, `Bagageiro_${b.side > 0 ? 'E' : 'D'}${b.i + 1}`, 'x');
     bus.add(g); parts.bays.push(g);
@@ -899,13 +965,14 @@ function rebuildPart(part) {
 }
 function applyPieces() {
   if (!bus) return;
-  for (const d of parts.doors) d.rotation.y = d.userData.side * 1.75 * ui.door;
+  for (const d of parts.doors) setDoor(d, ui.doors[d.userData.key] != null ? ui.doors[d.userData.key] : ui.door);
+  renderDoorList();
   for (const b of parts.bays) b.rotation.x = -b.userData.side * 1.3 * ui.bay;
   for (const w of parts.wheels) { w.position.copy(w.userData.base); if (ui.expl) w.position.z += w.userData.side * 0.9; }
   for (const m of parts.mirrors) m.position.z = ui.expl ? m.userData.side * 0.45 : 0;
   if (parts.ac) { parts.ac.position.copy(parts.ac.userData.base); if (ui.expl) parts.ac.position.y += 0.6; }
   if (parts.extras) parts.extras.position.y = ui.expl ? 0 : 0;
-  $('porta0').classList.toggle('on', ui.door > 0); $('bag0').classList.toggle('on', ui.bay > 0);
+  $('porta0').classList.toggle('on', ui.door > 0 || Object.values(ui.doors).some(v => v > 0)); $('bag0').classList.toggle('on', ui.bay > 0);
   $('rodarB').classList.toggle('on', ui.spin); $('explB').classList.toggle('on', ui.expl);
 }
 function updateLabels() {
@@ -1113,7 +1180,10 @@ function endPointer(ev) {
   stroke = null;
   if (wasTap && mode !== 'pintar' && bus && !tc.dragging) {
     const h = pick(ev, [bus])[0];
-    select(h ? ownerOf(h.object) : null);
+    let ow = h ? ownerOf(h.object) : null;
+    let dr = h && h.object; while (dr && dr !== bus && !(dr.userData && dr.userData.door)) dr = dr.parent;
+    if (dr && dr !== bus) { const k = dr.userData.key, cur = ui.doors[k] != null ? ui.doors[k] : ui.door; ui.doors[k] = cur > 0 ? 0 : 1; applyPieces(); ow = dr; }
+    select(ow);
   }
   tapStart = null;
 }
@@ -1164,7 +1234,8 @@ $('edMode').addEventListener('change', () => { ed.mode = $('edMode').value; ed.s
 $('edOk').addEventListener('click', () => { $('ed2d').classList.remove('on'); build(); commit(); });
 function edSetup() {
   const ab = ed.mode === 'aberturas';
-  $('edAdd').style.display = $('edDel').style.display = ab ? '' : 'none';
+  $('edAdd').style.display = $('edDel').style.display = $('edAddDoor').style.display = ab ? '' : 'none';
+  if (!ab) $('edDoorBox').style.display = 'none';
   $('edReset').textContent = ab ? 'Automático' : 'Zerar';
   $('edHint').textContent = ed.mode === 'perfil' ? 'Pontos verdes: frente e traseira (arraste para os lados). Pontos azuis: teto (arraste para cima/baixo).'
     : ed.mode === 'secao' ? 'Arraste os pontos para alargar ou estreitar o ônibus em cada altura.'
@@ -1242,12 +1313,16 @@ function edDraw() {
     ed.rects = [];
     o.windows.forEach((w, i) => rect(w, 'rgba(10,20,40,.55)', '#5aa2ff', 'Janela ' + (i + 1), {t: 'win', i}));
     o.bays.forEach((b, i) => rect(b, 'rgba(53,208,182,.25)', '#35d0b6', 'Bagageiro ' + (i + 1), {t: 'bay', i}));
-    rect(o.door, 'rgba(240,122,26,.3)', '#f07a1a', 'Porta (lado direito)', {t: 'door', i: 0});
+    const SL = {D: 'direito', E: 'esquerdo', A: 'os dois lados'};
+    o.doors.forEach((dr, i) => rect(dr, 'rgba(240,122,26,.3)', '#f07a1a', `Porta ${i + 1} (${SL[dr.side] || ''})`, {t: 'door', i}));
+    const dsel = ed.sel && ed.sel.t === 'door' && o.doors[ed.sel.i];
+    $('edDoorBox').style.display = dsel ? 'flex' : 'none';
+    if (dsel) { $('edDoorSide').value = dsel.side; $('edDoorType').value = dsel.type || 'fora'; }
     const s = ed.sel && edGetRect(o, ed.sel);
     if (s) [[s.x1, s.y1, 'bl'], [s.x2, s.y1, 'br'], [s.x1, s.y2, 'tl'], [s.x2, s.y2, 'tr']].forEach(([x, y, cn]) => handle(x, y, '#ffffff', {k: 'corner', cn}));
   }
 }
-function edGetRect(o, sel) { return sel.t === 'win' ? o.windows[sel.i] : sel.t === 'bay' ? o.bays[sel.i] : sel.t === 'door' ? o.door : null; }
+function edGetRect(o, sel) { return sel.t === 'win' ? o.windows[sel.i] : sel.t === 'bay' ? o.bays[sel.i] : sel.t === 'door' ? o.doors[sel.i] : null; }
 function ensureOpen() { if (!proj.open) { const p = params(); proj.open = clone(p.open); } }
 let edTimer;
 function edLive() { clearTimeout(edTimer); edTimer = setTimeout(build, 220); requestAnimationFrame(edDraw); }
@@ -1290,10 +1365,21 @@ const edEnd = () => { if (ed.drag) { ed.drag = null; commit(); } };
 ed.cv.addEventListener('pointerup', edEnd);
 ed.cv.addEventListener('pointercancel', edEnd);
 $('edAdd').addEventListener('click', () => { ensureOpen(); const p = params(); proj.open.windows.push({x1: -1, y1: p.dd ? 1.7 : 2.1, x2: 0.2, y2: p.dd ? 2.35 : 3.0, r: 0.08}); ed.sel = {t: 'win', i: proj.open.windows.length - 1}; edLive(); commit(); });
+$('edAddDoor').addEventListener('click', () => {
+  ensureOpen(); const p = params();
+  proj.open.doors.push({id: 'p' + uid(), side: 'D', type: 'desliza', x1: -0.7, x2: 0.5, y1: 0.6, y2: p.dd ? 2.42 : 2.95});
+  ed.sel = {t: 'door', i: proj.open.doors.length - 1}; edLive(); commit();
+});
+['edDoorSide', 'edDoorType'].forEach(id => $(id).addEventListener('change', () => {
+  if (!ed.sel || ed.sel.t !== 'door') return; ensureOpen();
+  const d = proj.open.doors[ed.sel.i]; d.side = $('edDoorSide').value; d.type = $('edDoorType').value;
+  ui.doors = {}; edLive(); commit();
+}));
 $('edDel').addEventListener('click', () => {
   if (!ed.sel) return; ensureOpen();
   if (ed.sel.t === 'win') proj.open.windows.splice(ed.sel.i, 1);
   else if (ed.sel.t === 'bay') proj.open.bays.splice(ed.sel.i, 1);
+  else if (ed.sel.t === 'door') proj.open.doors.splice(ed.sel.i, 1);
   else return;
   ed.sel = null; edLive(); commit();
 });
@@ -1572,8 +1658,8 @@ function swapMaterials(list) {
 async function doExport() {
   const fmt = $('fmt').value, what = $('what').value, R = +$('res').value;
   $('stat').textContent = 'Gerando arquivo…';
-  const saved = {door: ui.door, bay: ui.bay, expl: ui.expl, spin: ui.spin};
-  ui.door = 0; ui.bay = 0; ui.expl = false; ui.spin = false; applyPieces();
+  const saved = {door: ui.door, bay: ui.bay, expl: ui.expl, spin: ui.spin, doors: ui.doors};
+  ui.doors = {}; ui.door = 0; ui.bay = 0; ui.expl = false; ui.spin = false; applyPieces();
   parts.wheels.forEach(w => w.rotation.z = 0);
   tc.detach(); selBox.visible = false;
   let hiMats = null;
@@ -1668,9 +1754,10 @@ const schedule = () => { updateLabels(); clearTimeout(tm); tm = setTimeout(build
 CTRL_IDS.forEach(id => { $(id).addEventListener('input', schedule); $(id).addEventListener('change', () => { clearTimeout(tm); build(); commit(); }); });
 $('res').addEventListener('change', build);
 ['ptam', 'pop'].forEach(id => $(id).addEventListener('input', updateLabels));
-$('porta').addEventListener('input', () => { ui.door = +$('porta').value / 100; updateLabels(); applyPieces(); });
+$('porta').addEventListener('input', () => { ui.door = +$('porta').value / 100; ui.doors = {}; updateLabels(); applyPieces(); });
+$('dlist').addEventListener('click', e => { const b = e.target.closest('[data-door]'); if (!b) return; const k = b.dataset.door, cur = ui.doors[k] != null ? ui.doors[k] : ui.door; ui.doors[k] = cur > 0 ? 0 : 1; applyPieces(); });
 $('bag').addEventListener('input', () => { ui.bay = +$('bag').value / 100; updateLabels(); applyPieces(); });
-$('porta0').addEventListener('click', () => { ui.door = ui.door > 0 ? 0 : 1; $('porta').value = ui.door * 100; updateLabels(); applyPieces(); });
+$('porta0').addEventListener('click', () => { ui.door = ui.door > 0 ? 0 : 1; ui.doors = {}; $('porta').value = ui.door * 100; updateLabels(); applyPieces(); });
 $('bag0').addEventListener('click', () => { ui.bay = ui.bay > 0 ? 0 : 1; $('bag').value = ui.bay * 100; updateLabels(); applyPieces(); });
 $('rodarB').addEventListener('click', () => { ui.spin = !ui.spin; applyPieces(); });
 $('explB').addEventListener('click', () => { ui.expl = !ui.expl; applyPieces(); });

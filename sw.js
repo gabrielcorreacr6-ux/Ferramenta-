@@ -1,6 +1,6 @@
 // Ônibus Studio — service worker: funciona offline depois da primeira abertura.
 // Ao publicar uma versão nova do onibus.html, troque o número abaixo.
-const VERSAO = 'onibus-studio-v1';
+const VERSAO = 'onibus-studio-v2';
 const ARQUIVOS = ['./onibus.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
