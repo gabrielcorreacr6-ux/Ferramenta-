@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>GLB Studio Mobile</title>
+<style>
+:root{
+  --bg:#10151d;--panel:#1b2430;--panel-2:#151d27;--line:#344253;
+  --text:#eef3f8;--muted:#aab7c5;--accent:#35b6a1;--drawer-w:280px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,sans-serif;overflow-x:hidden}
+header{
+  display:flex;align-items:center;gap:12px;padding:12px 16px;
+  background:var(--panel-2);border-bottom:1px solid var(--line);
+  position:sticky;top:0;z-index:20;
+}
+.menu-btn{
+  width:42px;height:42px;border-radius:10px;border:1px solid var(--line);
+  background:#222d3b;color:var(--text);font-size:20px;line-height:1;
+  display:grid;place-items:center;cursor:pointer;flex:0 0 auto;
+}
+header h1{font-size:18px;margin:0}
+header small{color:var(--muted);display:block;font-size:12px}
+
+/* Menu lateral */
+.backdrop{
+  position:fixed;inset:0;background:rgba(5,8,12,.65);
+  z-index:35;opacity:0;pointer-events:none;transition:opacity .2s ease;
+}
+.backdrop.open{opacity:1;pointer-events:auto}
+aside.drawer{
+  position:fixed;top:0;left:0;bottom:0;width:var(--drawer-w);max-width:85vw;
+  background:var(--panel-2);border-right:1px solid var(--line);z-index:40;
+  transform:translateX(-100%);transition:transform .22s ease;
+  display:flex;flex-direction:column;padding:16px;gap:14px;
+}
+aside.drawer.open{transform:translateX(0)}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px}
+.drawer-head strong{font-size:15px}
+.close-btn{background:#222d3b;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 10px;cursor:pointer}
+.nav-list{display:flex;flex-direction:column;gap:6px}
+.nav-btn{
+  width:100%;text-align:left;background:transparent;border:1px solid transparent;
+  color:var(--text);padding:10px 12px;border-radius:10px;cursor:pointer;font-weight:600;
+}
+.nav-btn:hover,.nav-btn.active{background:#222d3b;border-color:var(--line);color:var(--accent)}
+.drawer-box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.drawer-box h3{margin:0 0 8px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+
+main{display:grid;grid-template-columns:1fr;gap:12px;padding:12px;max-width:1160px;margin:auto}
+#view{
+  height:42vh;min-height:270px;border:1px solid var(--line);border-radius:14px;
+  overflow:hidden;background:radial-gradient(#273443,#10151d);position:relative;
+}
+#view canvas{display:block;width:100%;height:100%}
+.hint{
+  position:absolute;left:10px;bottom:8px;background:rgba(17,26,38,.82);
+  color:#dce8f2;padding:6px 9px;border-radius:8px;font-size:12px;pointer-events:none;
+}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;scroll-margin-top:76px}
+.panel h2{font-size:16px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+input,select,button{font:inherit}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=color]{width:100%;height:40px;border:0;background:none;padding:0;cursor:pointer}
+select{width:100%;padding:10px;background:#101822;color:var(--text);border:1px solid var(--line);border-radius:9px}
+.field{min-width:0}
+.value{font-size:12px;color:var(--text);float:right}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
+button{border:0;border-radius:10px;padding:12px;background:#2b3948;color:var(--text);font-weight:650;cursor:pointer}
+button:hover{filter:brightness(1.08)}
+button.primary{background:var(--accent);color:#061a17}
+button.outline{background:#121b26;border:1px solid var(--line)}
+.file-label{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  width:100%;padding:11px 12px;border-radius:10px;border:1px dashed var(--accent);
+  background:#122026;color:var(--text);font-weight:600;font-size:13px;cursor:pointer;
+}
+input[type=file]{display:none}
+.note{font-size:12px;color:var(--muted);line-height:1.45;margin:10px 0 0}
+.badge{display:inline-block;font-size:11px;padding:3px 8px;border-radius:999px;background:#223142;color:#b8cbe0;margin-bottom:8px}
+@media(min-width:820px){
+  main{grid-template-columns:1.2fr .8fr}
+  #view{height:76vh;position:sticky;top:80px}
+  .controls{align-self:start}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <button class="menu-btn" id="openMenu" aria-label="Abrir menu">☰</button>
+  <div>
+    <h1>GLB Studio Mobile</h1>
+    <small>Editor paramétrico, importação e exportação GLB</small>
+  </div>
+</header>
+
+<div class="backdrop" id="backdrop"></div>
+
+<aside class="drawer" id="drawer" aria-label="Menu lateral">
+  <div class="drawer-head">
+    <strong>Menu do Estúdio</strong>
+    <button class="close-btn" id="closeMenu" aria-label="Fechar menu">✕</button>
+  </div>
+
+  <nav class="nav-list">
+    <button class="nav-btn active" data-target="secProjeto">🎛️ Projeto (Parâmetros)</button>
+    <button class="nav-btn" data-target="secImport">📥 Importar arquivo .GLB</button>
+    <button class="nav-btn" data-target="secExport">📤 Exportar &amp; Status</button>
+    <button class="nav-btn" data-target="secRoadmap">🛠️ Próximas ferramentas</button>
+  </nav>
+
+  <div class="drawer-box">
+    <h3>Carregar modelo pronto</h3>
+    <label class="file-label" for="glbFile">Escolher arquivo .GLB</label>
+    <input type="file" id="glbFile" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
+    <p class="note" id="loadedName">Nenhum arquivo externo carregado.</p>
+  </div>
+
+  <div class="drawer-box">
+    <h3>Ações rápidas</h3>
+    <div style="display:grid;gap:8px">
+      <button class="outline" id="drawerReset">Restaurar padrão</button>
+      <button class="primary" id="drawerExport">Exportar .GLB agora</button>
+    </div>
+  </div>
+</aside>
+
+<main>
+  <section id="view">
+    <div class="hint">Arraste para girar • pinça para zoom</div>
+  </section>
+
+  <section class="controls">
+    <div class="panel" id="secProjeto">
+      <span class="badge">Modo paramétrico</span>
+      <h2>Projeto</h2>
+      <div class="grid">
+        <div class="field">
+          <label for="kind">Tipo de veículo</label>
+          <select id="kind">
+            <option value="bus">Ônibus rodoviário</option>
+            <option value="truck">Caminhão</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="length">Comprimento <span class="value" id="lengthv">12.0m</span></label>
+          <input id="length" type="range" min="7" max="15" step=".1" value="12">
+        </div>
+        <div class="field">
+          <label for="width">Largura <span class="value" id="widthv">2.50m</span></label>
+          <input id="width" type="range" min="2.2" max="2.8" step=".05" value="2.5">
+        </div>
+        <div class="field">
+          <label for="height">Altura <span class="value" id="heightv">3.5m</span></label>
+          <input id="height" type="range" min="2.5" max="4.2" step=".1" value="3.5">
+        </div>
+        <div class="field">
+          <label for="paint">Cor da carroceria</label>
+          <input id="paint" type="color" value="#e8e9eb">
+        </div>
+        <div class="field">
+          <label for="tire">Cor dos pneus</label>
+          <input id="tire" type="color" value="#17191d">
+        </div>
+        <div class="field">
+          <label for="glass">Transparência dos vidros <span class="value" id="glassv">55%</span></label>
+          <input id="glass" type="range" min="10" max="95" value="55">
+        </div>
+        <div class="field">
+          <label for="axles">Quantidade de eixos</label>
+          <select id="axles">
+            <option value="2">2 eixos</option>
+            <option value="3" selected>3 eixos (6x2)</option>
+            <option value="4">4 eixos</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="reset">Restaurar</button>
+        <button class="primary" id="export">Exportar .GLB</button>
+      </div>
+      <p class="note">
+        Gera uma base 3D editável com carroceria, vidros, rodas e detalhes, ou carrega um <strong>.GLB</strong> existente pelo menu lateral.
+      </p>
+    </div>
+
+    <div class="panel" id="secImport" style="margin-top:12px">
+      <h2>Importar arquivo .GLB</h2>
+      <label class="file-label" for="glbFileMain">Selecionar .GLB / .GLTF do dispositivo</label>
+      <input type="file" id="glbFileMain" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
+      <p class="note">
+        Ao importar um arquivo <strong>.GLB</strong>, ele aparece na cena para inspeção e pode ser exportado novamente. Alterar os sliders de <em>Projeto</em> volta a gerar o modelo paramétrico.
+      </p>
+    </div>
+
+    <div class="panel" id="secExport" style="margin-top:12px">
+      <h2>Status e exportação</h2>
+      <p class="note" id="status">Pronto para editar.</p>
+    </div>
+
+    <div class="panel" id="secRoadmap" style="margin-top:12px">
+      <h2>Próximas ferramentas</h2>
+      <p class="note">
+        A próxima etapa pode incluir desenho da frente e traseira por pontos, portas de bagageiro, para-brisa curvo, bancos internos, pinturas por faixa e salvamento de projetos.
+      </p>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import {GLTFExporter} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/exporters/GLTFExporter.js';
+
+const el = id => document.getElementById(id);
+
+// Menu lateral
+const drawer = el('drawer');
+const backdrop = el('backdrop');
+function setDrawer(open) {
+  drawer.classList.toggle('open', open);
+  backdrop.classList.toggle('open', open);
+}
+el('openMenu').addEventListener('click', () => setDrawer(true));
+el('closeMenu').addEventListener('click', () => setDrawer(false));
+backdrop.addEventListener('click', () => setDrawer(false));
+
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const target = el(btn.dataset.target);
+    setDrawer(false);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+});
+
+// Cena Three.js
+const host = el('view');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x151e29);
+
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 150);
+camera.position.set(11, 6.5, 13);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+host.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 1.5, 0);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x46505b, 2));
+const key = new THREE.DirectionalLight(0xffffff, 2.3);
+key.position.set(7, 10, 8);
+scene.add(key);
+
+const ground = new THREE.GridHelper(30, 30, 0x526171, 0x293746);
+scene.add(ground);
+
+let activeModel = new THREE.Group();
+scene.add(activeModel);
+let isImported = false;
+
+const mat = (color, rough = 0.45, metal = 0, opacity = 1, transparent = false) =>
+  new THREE.MeshStandardMaterial({
+    color, roughness: rough, metalness: metal,
+    opacity, transparent, side: THREE.DoubleSide
+  });
+
+// BoxGeometry(x: comprimento, y: altura, z: largura)
+function box(parent, name, size, pos, m) {
+  const o = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), m);
+  o.name = name;
+  o.position.set(pos[0], pos[1], pos[2]);
+  parent.add(o);
+  return o;
+}
+
+function wheel(parent, x, z, tireColor) {
+  const tire = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.53, 0.53, 0.32, 32),
+    mat(tireColor, 0.92)
+  );
+  tire.rotation.x = Math.PI / 2;
+  tire.position.set(x, 0.58, z);
+  parent.add(tire);
+
+  const hub = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.29, 0.29, 0.34, 32),
+    mat('#aeb7c0', 0.25, 0.8)
+  );
+  hub.rotation.x = Math.PI / 2;
+  hub.position.set(x, 0.58, z);
+  parent.add(hub);
+}
+
+function updateLabels() {
+  el('lengthv').textContent = (+el('length').value).toFixed(1) + 'm';
+  el('widthv').textContent = (+el('width').value).toFixed(2) + 'm';
+  el('heightv').textContent = (+el('height').value).toFixed(1) + 'm';
+  el('glassv').textContent = el('glass').value + '%';
+}
+
+function build() {
+  updateLabels();
+  scene.remove(activeModel);
+  activeModel = new THREE.Group();
+  scene.add(activeModel);
+  isImported = false;
+
+  const L = +el('length').value;
+  const W = +el('width').value;
+  const H = +el('height').value;
+  const kind = el('kind').value;
+  const tireColor = el('tire').value;
+
+  const bodymat = mat(el('paint').value, 0.3, 0.28);
+  const trim = mat('#171c22', 0.55, 0.1);
+  const glassmat = mat('#456575', 0.12, 0.15, +el('glass').value / 100, true);
+
+  const base = 0.68;
+  const bodyH = kind === 'bus' ? H * 0.72 - base : H * 0.55;
+
+  box(activeModel, 'Carroceria', [L, bodyH, W], [0, base + bodyH / 2, 0], bodymat);
+
+  if (kind === 'bus') {
+    box(activeModel, 'Teto', [L * 0.97, 0.16, W * 0.99], [0, base + bodyH + 0.08, 0], bodymat);
+    for (const s of [-1, 1]) {
+      box(activeModel, 'Vidros laterais', [L * 0.78, bodyH * 0.36, 0.025], [0, base + bodyH * 0.68, s * (W / 2 + 0.014)], glassmat);
+      for (let x = -L * 0.34; x < L * 0.37; x += L * 0.105) {
+        box(activeModel, 'Coluna de janela', [0.045, bodyH * 0.38, 0.045], [x, base + bodyH * 0.68, s * (W / 2 + 0.035)], trim);
+      }
+      box(activeModel, 'Saia lateral', [L * 0.9, 0.18, 0.04], [0, 0.78, s * (W / 2 + 0.02)], trim);
+      box(activeModel, 'Porta bagageiro', [L * 0.18, 0.40, 0.018], [-L * 0.1, 1.18, s * (W / 2 + 0.012)], mat('#cbd0d4', 0.5, 0.2));
+    }
+    box(activeModel, 'Para-brisa dianteiro', [0.035, bodyH * 0.40, W * 0.84], [L / 2 + 0.012, base + bodyH * 0.70, 0], glassmat);
+    box(activeModel, 'Vidro traseiro', [0.035, bodyH * 0.34, W * 0.8], [-L / 2 - 0.012, base + bodyH * 0.70, 0], glassmat);
+    box(activeModel, 'Painel letreiro', [0.05, 0.18, W * 0.32], [L / 2 + 0.05, base + bodyH + 0.14, 0], trim);
+
+    const seat = mat('#354553', 0.85);
+    for (let x = L * 0.27; x > -L * 0.39; x -= 0.95) {
+      for (const s of [-1, 1]) {
+        box(activeModel, 'Assento', [0.48, 0.14, 0.42], [x, 1.35, s * (W * 0.22)], seat);
+        box(activeModel, 'Encosto', [0.13, 0.48, 0.42], [x - 0.17, 1.62, s * (W * 0.22)], seat);
+      }
+    }
+    box(activeModel, 'Painel motorista', [0.45, 0.25, W * 0.38], [L * 0.39, 1.35, 0], trim);
+  } else {
+    box(activeModel, 'Cabine', [L * 0.24, bodyH * 0.95, W], [L * 0.36, base + (bodyH * 0.95) / 2, 0], bodymat);
+    box(activeModel, 'Para-brisa', [0.035, bodyH * 0.38, W * 0.78], [L * 0.48 + 0.01, base + bodyH * 0.70, 0], glassmat);
+    box(activeModel, 'Baú', [L * 0.62, bodyH * 0.85, W * 0.94], [-L * 0.14, base + (bodyH * 0.85) / 2, 0], bodymat);
+    for (const s of [-1, 1]) {
+      box(activeModel, 'Vidro lateral cabine', [L * 0.12, bodyH * 0.32, 0.025], [L * 0.36, base + bodyH * 0.68, s * (W / 2 + 0.02)], glassmat);
+    }
+  }
+
+  const n = +el('axles').value;
+  let xs = [];
+  if (n === 2) xs = [L * 0.34, -L * 0.34];
+  else if (n === 3) xs = [L * 0.34, -L * 0.25, -L * 0.36];
+  else xs = [L * 0.34, -L * 0.20, -L * 0.31, -L * 0.40];
+
+  for (const x of xs) {
+    for (const s of [-1, 1]) {
+      wheel(activeModel, x, s * (W / 2 - 0.02), tireColor);
+    }
+  }
+
+  box(activeModel, 'Parachoque dianteiro', [0.22, 0.24, W * 0.94], [L / 2 + 0.06, base + 0.12, 0], trim);
+  box(activeModel, 'Grade frontal', [0.035, 0.20, W * 0.32], [L / 2 + 0.13, base + 0.37, 0], mat('#78838c', 0.3, 0.8));
+  for (const s of [-1, 1]) {
+    box(activeModel, 'Farol', [0.06, 0.13, 0.28], [L / 2 + 0.14, base + 0.27, s * W * 0.34], mat('#f4e8bf', 0.2, 0.1));
+    box(activeModel, 'Retrovisor', [0.22, 0.38, 0.12], [L / 2 - 0.08, base + bodyH * 0.72, s * (W / 2 + 0.18)], trim);
+  }
+}
+
+// Importar .GLB
+const loader = new GLTFExporter ? new GLTFLoader() : null;
+function handleImport(file) {
+  if (!file || !loader) return;
+  el('status').textContent = `Carregando "${file.name}"...`;
+  const reader = new FileReader();
+  reader.onload = () => {
+    loader.parse(reader.result, '', gltf => {
+      scene.remove(activeModel);
+      activeModel = new THREE.Group();
+      const root = gltf.scene;
+
+      // Centraliza e apoia no chão (y = 0)
+      const box3 = new THREE.Box3().setFromObject(root);
+      const size = box3.getSize(new THREE.Vector3());
+      const center = box3.getCenter(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+      const scale = 8 / maxDim;
+
+      root.scale.setScalar(scale);
+      root.position.set(-center.x * scale, -box3.min.y * scale, -center.z * scale);
+
+      activeModel.add(root);
+      scene.add(activeModel);
+      isImported = true;
+
+      el('loadedName').textContent = `Carregado: ${file.name}`;
+      el('status').textContent = `Modelo "${file.name}" importado com sucesso.`;
+      setDrawer(false);
+    }, err => {
+      el('status').textContent = 'Erro ao importar .GLB: ' + err.message;
+    });
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+el('glbFile').addEventListener('change', e => handleImport(e.target.files[0]));
+el('glbFileMain').addEventListener('change', e => handleImport(e.target.files[0]));
+
+// Controles paramétricos
+['kind', 'length', 'width', 'height', 'paint', 'tire', 'glass', 'axles'].forEach(id => {
+  el(id).addEventListener('input', () => {
+    if (isImported) el('loadedName').textContent = 'Modo paramétrico ativo (modelo externo substituído).';
+    build();
+  });
+});
+
+function resetAll() {
+  el('kind').value = 'bus';
+  el('length').value = 12;
+  el('width').value = 2.5;
+  el('height').value = 3.5;
+  el('paint').value = '#e8e9eb';
+  el('tire').value = '#17191d';
+  el('glass').value = 55;
+  el('axles').value = 3;
+  el('loadedName').textContent = 'Nenhum arquivo externo carregado.';
+  build();
+  el('status').textContent = 'Parâmetros restaurados.';
+  setDrawer(false);
+}
+
+function exportGlb() {
+  el('status').textContent = 'Preparando arquivo GLB…';
+  new GLTFExporter().parse(activeModel, result => {
+    const blob = new Blob([result], { type: 'model/gltf-binary' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'meu_veiculo.glb';
+    a.click();
+    URL.revokeObjectURL(url);
+    el('status').textContent = 'GLB exportado. Verifique a pasta Downloads.';
+    setDrawer(false);
+  }, err => {
+    el('status').textContent = 'Erro ao exportar: ' + err;
+  }, { binary: true });
+}
+
+el('reset').addEventListener('click', resetAll);
+el('drawerReset').addEventListener('click', resetAll);
+el('export').addEventListener('click', exportGlb);
+el('drawerExport').addEventListener('click', exportGlb);
+
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+new ResizeObserver(resize).observe(host);
+resize();
+build();
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
