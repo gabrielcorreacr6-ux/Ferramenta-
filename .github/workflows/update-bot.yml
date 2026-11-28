@@ -1,0 +1,59 @@
+name: Robô de Atualização - GLB Studio
+
+on:
+  schedule:
+    # Roda todo dia às 09:00 UTC (06:00 BRT)
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: "Branch de destino para publicar (opcional)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  check-and-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verificar integridade do index.html
+        run: |
+          if [ ! -f "index.html" ]; then
+            echo "Erro: index.html não encontrado na raiz do repositório."
+            exit 1
+          fi
+
+          for item in "three" "OrbitControls" "GLTFLoader" "GLTFExporter"; do
+            if ! grep -q "$item" "index.html"; then
+              echo "Aviso: referência a '$item' não encontrada em index.html."
+            fi
+          done
+
+          echo "Verificação do index.html concluída com sucesso."
+
+      - name: Sincronizar branch de publicação (se configurada)
+        if: ${{ inputs.target_branch != '' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+          TARGET="${{ inputs.target_branch }}"
+
+          if [ "$CURRENT_BRANCH" != "$TARGET" ]; then
+            git checkout -B "$TARGET"
+            git merge --ff-only "$CURRENT_BRANCH" || git reset --hard "$CURRENT_BRANCH"
+            if ! git diff --quiet "origin/$TARGET" 2>/dev/null; then
+              git push -f origin "$TARGET"
+              echo "Branch '$TARGET' atualizada a partir de '$CURRENT_BRANCH'."
+            else
+              echo "Nenhuma alteração nova para enviar para '$TARGET'."
+            fi
+          fi
