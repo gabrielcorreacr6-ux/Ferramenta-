@@ -7,7 +7,7 @@
 <style>
 :root{
   --bg:#10151d;--panel:#1b2430;--panel-2:#151d27;--line:#344253;
-  --text:#eef3f8;--muted:#aab7c5;--accent:#35b6a1;--drawer-w:280px;
+  --text:#eef3f8;--muted:#aab7c5;--accent:#35b6a1;--drawer-w:290px;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,sans-serif;overflow-x:hidden}
@@ -34,7 +34,7 @@ aside.drawer{
   position:fixed;top:0;left:0;bottom:0;width:var(--drawer-w);max-width:85vw;
   background:var(--panel-2);border-right:1px solid var(--line);z-index:40;
   transform:translateX(-100%);transition:transform .22s ease;
-  display:flex;flex-direction:column;padding:16px;gap:14px;
+  display:flex;flex-direction:column;padding:16px;gap:14px;overflow-y:auto;
 }
 aside.drawer.open{transform:translateX(0)}
 .drawer-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px}
@@ -82,6 +82,10 @@ button.outline{background:#121b26;border:1px solid var(--line)}
 input[type=file]{display:none}
 .note{font-size:12px;color:var(--muted);line-height:1.45;margin:10px 0 0}
 .badge{display:inline-block;font-size:11px;padding:3px 8px;border-radius:999px;background:#223142;color:#b8cbe0;margin-bottom:8px}
+.parts-list{max-height:180px;overflow-y:auto;background:#101822;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;margin-top:8px}
+.part-item{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1f2b3a}
+.part-item:last-child{border:0}
+
 @media(min-width:820px){
   main{grid-template-columns:1.2fr .8fr}
   #view{height:76vh;position:sticky;top:80px}
@@ -95,7 +99,7 @@ input[type=file]{display:none}
   <button class="menu-btn" id="openMenu" aria-label="Abrir menu">☰</button>
   <div>
     <h1>GLB Studio Mobile</h1>
-    <small>Editor paramétrico, importação e exportação GLB</small>
+    <small>Editor paramétrico, inspeção e exportação GLB</small>
   </div>
 </header>
 
@@ -110,12 +114,13 @@ input[type=file]{display:none}
   <nav class="nav-list">
     <button class="nav-btn active" data-target="secProjeto">🎛️ Projeto (Parâmetros)</button>
     <button class="nav-btn" data-target="secImport">📥 Importar arquivo .GLB</button>
+    <button class="nav-btn" data-target="secInsp">🔍 Inspetor do Modelo</button>
     <button class="nav-btn" data-target="secExport">📤 Exportar &amp; Status</button>
     <button class="nav-btn" data-target="secRoadmap">🛠️ Próximas ferramentas</button>
   </nav>
 
   <div class="drawer-box">
-    <h3>Carregar modelo pronto</h3>
+    <h3>Carregar modelo .GLB</h3>
     <label class="file-label" for="glbFile">Escolher arquivo .GLB</label>
     <input type="file" id="glbFile" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
     <p class="note" id="loadedName">Nenhum arquivo externo carregado.</p>
@@ -137,7 +142,7 @@ input[type=file]{display:none}
 
   <section class="controls">
     <div class="panel" id="secProjeto">
-      <span class="badge">Modo paramétrico</span>
+      <span class="badge" id="modeBadge">Modo paramétrico</span>
       <h2>Projeto</h2>
       <div class="grid">
         <div class="field">
@@ -185,9 +190,6 @@ input[type=file]{display:none}
         <button id="reset">Restaurar</button>
         <button class="primary" id="export">Exportar .GLB</button>
       </div>
-      <p class="note">
-        Gera uma base 3D editável com carroceria, vidros, rodas e detalhes, ou carrega um <strong>.GLB</strong> existente pelo menu lateral.
-      </p>
     </div>
 
     <div class="panel" id="secImport" style="margin-top:12px">
@@ -195,8 +197,24 @@ input[type=file]{display:none}
       <label class="file-label" for="glbFileMain">Selecionar .GLB / .GLTF do dispositivo</label>
       <input type="file" id="glbFileMain" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
       <p class="note">
-        Ao importar um arquivo <strong>.GLB</strong>, ele aparece na cena para inspeção e pode ser exportado novamente. Alterar os sliders de <em>Projeto</em> volta a gerar o modelo paramétrico.
+        Ao importar um arquivo <strong>.GLB</strong> externo, você pode inspecionar sua estrutura de peças e ajustar a opacidade global ou a cor de sobreposição no painel de Inspeção.
       </p>
+    </div>
+
+    <div class="panel" id="secInsp" style="margin-top:12px">
+      <h2>Inspetor &amp; Peças do Modelo</h2>
+      <div class="grid">
+        <div class="field">
+          <label for="overrideColor">Cor de sobreposição (Importado)</label>
+          <input id="overrideColor" type="color" value="#ffffff">
+        </div>
+        <div class="field">
+          <label for="modelOpacity">Opacidade Global <span class="value" id="opacityv">100%</span></label>
+          <input id="modelOpacity" type="range" min="10" max="100" value="100">
+        </div>
+      </div>
+      <label style="margin-top:10px">Lista de malhas/peças identificadas (<span id="partCount">0</span>):</label>
+      <div class="parts-list" id="partsList">Nenhuma peça carregada.</div>
     </div>
 
     <div class="panel" id="secExport" style="margin-top:12px">
@@ -264,12 +282,12 @@ const key = new THREE.DirectionalLight(0xffffff, 2.3);
 key.position.set(7, 10, 8);
 scene.add(key);
 
-const ground = new THREE.GridHelper(30, 30, 0x526171, 0x293746);
-scene.add(ground);
+scene.add(new THREE.GridHelper(30, 30, 0x526171, 0x293746));
 
 let activeModel = new THREE.Group();
 scene.add(activeModel);
 let isImported = false;
+let importedMeshes = [];
 
 const mat = (color, rough = 0.45, metal = 0, opacity = 1, transparent = false) =>
   new THREE.MeshStandardMaterial({
@@ -277,7 +295,6 @@ const mat = (color, rough = 0.45, metal = 0, opacity = 1, transparent = false) =
     opacity, transparent, side: THREE.DoubleSide
   });
 
-// BoxGeometry(x: comprimento, y: altura, z: largura)
 function box(parent, name, size, pos, m) {
   const o = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), m);
   o.name = name;
@@ -309,6 +326,29 @@ function updateLabels() {
   el('widthv').textContent = (+el('width').value).toFixed(2) + 'm';
   el('heightv').textContent = (+el('height').value).toFixed(1) + 'm';
   el('glassv').textContent = el('glass').value + '%';
+  el('opacityv').textContent = el('modelOpacity').value + '%';
+}
+
+function updatePartsList() {
+  const listEl = el('partsList');
+  importedMeshes = [];
+  activeModel.traverse(child => {
+    if (child.isMesh) importedMeshes.push(child);
+  });
+
+  el('partCount').textContent = importedMeshes.length;
+
+  if (importedMeshes.length === 0) {
+    listEl.innerHTML = 'Nenhuma peça encontrada.';
+    return;
+  }
+
+  listEl.innerHTML = importedMeshes.map((m, idx) => `
+    <div class="part-item">
+      <span>#${idx + 1} ${m.name || 'Malha sem nome'}</span>
+      <span style="color:var(--muted)">${m.geometry.type}</span>
+    </div>
+  `).join('');
 }
 
 function build() {
@@ -317,6 +357,8 @@ function build() {
   activeModel = new THREE.Group();
   scene.add(activeModel);
   isImported = false;
+  el('modeBadge').textContent = 'Modo paramétrico';
+  el('modeBadge').style.background = '#223142';
 
   const L = +el('length').value;
   const W = +el('width').value;
@@ -382,12 +424,14 @@ function build() {
     box(activeModel, 'Farol', [0.06, 0.13, 0.28], [L / 2 + 0.14, base + 0.27, s * W * 0.34], mat('#f4e8bf', 0.2, 0.1));
     box(activeModel, 'Retrovisor', [0.22, 0.38, 0.12], [L / 2 - 0.08, base + bodyH * 0.72, s * (W / 2 + 0.18)], trim);
   }
+
+  updatePartsList();
 }
 
 // Importar .GLB
-const loader = new GLTFExporter ? new GLTFLoader() : null;
+const loader = new GLTFLoader();
 function handleImport(file) {
-  if (!file || !loader) return;
+  if (!file) return;
   el('status').textContent = `Carregando "${file.name}"...`;
   const reader = new FileReader();
   reader.onload = () => {
@@ -396,7 +440,6 @@ function handleImport(file) {
       activeModel = new THREE.Group();
       const root = gltf.scene;
 
-      // Centraliza e apoia no chão (y = 0)
       const box3 = new THREE.Box3().setFromObject(root);
       const size = box3.getSize(new THREE.Vector3());
       const center = box3.getCenter(new THREE.Vector3());
@@ -410,8 +453,13 @@ function handleImport(file) {
       scene.add(activeModel);
       isImported = true;
 
+      el('modeBadge').textContent = 'Modelo .GLB Externo';
+      el('modeBadge').style.background = '#2c5d55';
       el('loadedName').textContent = `Carregado: ${file.name}`;
       el('status').textContent = `Modelo "${file.name}" importado com sucesso.`;
+
+      updatePartsList();
+      applyInspectionStyles();
       setDrawer(false);
     }, err => {
       el('status').textContent = 'Erro ao importar .GLB: ' + err.message;
@@ -420,8 +468,29 @@ function handleImport(file) {
   reader.readAsArrayBuffer(file);
 }
 
+function applyInspectionStyles() {
+  const opacity = +el('modelOpacity').value / 100;
+  const tint = el('overrideColor').value;
+  updateLabels();
+
+  activeModel.traverse(child => {
+    if (child.isMesh && child.material) {
+      const m = Array.isArray(child.material) ? child.material : [child.material];
+      m.forEach(matItem => {
+        matItem.transparent = opacity < 1;
+        matItem.opacity = opacity;
+        if (isImported && tint !== '#ffffff') {
+          matItem.color.set(tint);
+        }
+      });
+    }
+  });
+}
+
 el('glbFile').addEventListener('change', e => handleImport(e.target.files[0]));
 el('glbFileMain').addEventListener('change', e => handleImport(e.target.files[0]));
+el('modelOpacity').addEventListener('input', applyInspectionStyles);
+el('overrideColor').addEventListener('input', applyInspectionStyles);
 
 // Controles paramétricos
 ['kind', 'length', 'width', 'height', 'paint', 'tire', 'glass', 'axles'].forEach(id => {
@@ -440,6 +509,8 @@ function resetAll() {
   el('tire').value = '#17191d';
   el('glass').value = 55;
   el('axles').value = 3;
+  el('modelOpacity').value = 100;
+  el('overrideColor').value = '#ffffff';
   el('loadedName').textContent = 'Nenhum arquivo externo carregado.';
   build();
   el('status').textContent = 'Parâmetros restaurados.';
@@ -456,7 +527,7 @@ function exportGlb() {
     a.download = 'meu_veiculo.glb';
     a.click();
     URL.revokeObjectURL(url);
-    el('status').textContent = 'GLB exportado. Verifique a pasta Downloads.';
+    el('status').textContent = 'GLB exportado com sucesso!';
     setDrawer(false);
   }, err => {
     el('status').textContent = 'Erro ao exportar: ' + err;
